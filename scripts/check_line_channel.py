@@ -14,9 +14,11 @@ What it checks, per channel file (fail closed, every unreadable thing is an erro
     validated like stable.json, and its ga_release must be an -rcN label.
   * PROMOTION (Odoo #1610): stable.json is what every device of the line polls, so
     it may only name a set that an rc proved. line/1.6/promoted.json records which
-    rc (ga_release) and the digest of its version-bearing content; stable.json must
-    hash to that digest, and the record must carry the gate evidence (or be the one
-    pinned pre-gate baseline). A stable.json edit without a matching record fails.
+    release (ga_release: an -rcN label, or a FINAL BOSv1.6.N that was baked from a
+    gated rc and names it in baked_from) and the digest of its version-bearing content;
+    stable.json must hash to that digest, and the record must carry the gate evidence
+    (or be the one pinned pre-gate baseline). A stable.json edit without a matching
+    record fails; so does a dev label.
   * `ga_release` is a 1.6 label (BOSv1.6.N, optionally -rcN / -devN)
   * the keys the bake and the device read exist: supervisor, the five plugins,
     homeassistant.{default,tinker,qemuarm-64} (both boards' machines), images
@@ -43,6 +45,9 @@ MARKER = "LINE-CHANNEL"
 LINE_DIR = pathlib.Path("line") / "1.6"
 CHANNELS = ("stable", "rc", "beta", "dev")
 RC_REL_RE = re.compile(r"^BOSv1\.6\.[0-9]+-rc[0-9]+$")
+# A promoted FINAL (BOSv1.6.N) is baked from a gated rc, not relabelled: promoted.json must name that rc
+# in `baked_from` and point at the FINAL's own gate record (ga-ops, private). rc.json stays -rcN only.
+FINAL_REL_RE = re.compile(r"^BOSv1\.6\.[0-9]+$")
 PROMOTED = "promoted.json"
 # The one stable.json that was never gated: the set rc1 and rc2 devices already run
 # (before #1610 existed). PINNED here, never read from the record: a record may not
@@ -221,10 +226,18 @@ def check_promotion(d):
         return [f"{M}: {PROMOTED} or stable.json is not an object"]
     errs = []
     rel = rec.get("ga_release")
-    if not isinstance(rel, str) or not RC_REL_RE.match(rel):
-        errs.append(f"{M}: {PROMOTED} ga_release {rel!r} is not an -rcN label")
+    is_final = isinstance(rel, str) and bool(FINAL_REL_RE.match(rel))
+    if not isinstance(rel, str) or not (RC_REL_RE.match(rel) or is_final):
+        errs.append(f"{M}: {PROMOTED} ga_release {rel!r} is not an -rcN label or a final BOSv1.6.N label (dev labels are never promoted)")
     elif stable.get("ga_release") != rel:
-        errs.append(f"{M}: stable.json ga_release {stable.get('ga_release')!r} is not the promoted rc {rel!r}")
+        errs.append(f"{M}: stable.json ga_release {stable.get('ga_release')!r} is not the promoted {'final' if is_final else 'rc'} {rel!r}")
+    if is_final:
+        bf = rec.get("baked_from")
+        if not (isinstance(bf, str) and RC_REL_RE.match(bf) and bf.startswith(rel + "-rc")):
+            errs.append(f"{M}: promoted final {rel} must name the gated rc it was baked from in baked_from (BOSv1.6.N-rcM of the same N), got {bf!r}")
+        g = rec.get("gate")
+        if isinstance(g, dict) and g.get("record") != f"ga-ops:gates/line-1.6/{rel}.json":
+            errs.append(f"{M}: a final's gate.record must point at its own gate record ga-ops:gates/line-1.6/{rel}.json, got {g.get('record')!r}")
     want = rec.get("component_digest")
     if not isinstance(want, str) or not SHA256_RE.match(want):
         errs.append(f"{M}: {PROMOTED} component_digest is not a sha256")
