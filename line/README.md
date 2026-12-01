@@ -11,6 +11,10 @@ Flow (Odoo #1610): edit `rc.json` -> bake `-rcN` (reads `rc.json`, image still p
 K31 fresh-flash gate green -> write the gate record (ga-ops) -> dispatch PROMOTE -> PR copies
 `rc.json` to `stable.json` (channel renamed) and updates `promoted.json` -> human merges.
 
+A **final** (`BOSv1.6.N`) is baked from a gated rc, not relabelled. PROMOTE accepts it when its own gate record exists and
+`promoted.json` records it: `ga_release` = the final, `baked_from` = the gated rc of the same N, `gate.record` = the final's own
+record. `rc.json` stays `-rcN` only; dev labels are never promoted. The check refuses a final without that record.
+
 CI (`line-channel` workflow) fails a `stable.json` whose content digest differs from `promoted.json`,
 so a hand edit of `stable.json` (the 2026-11-06 rc3 pattern) is red.
 `check_line_channel.py --print-digest FILE` prints the digest (everything except `channel`).

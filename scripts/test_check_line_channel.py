@@ -207,6 +207,34 @@ with tempfile.TemporaryDirectory() as t:       # same, but with the digest right
     # KNOWN-GOOD: a real promotion of the live rc set (gated) passes; the rc label comes from rc.json
     s_promoted = dict(real_rc, channel="stable"); q.write_text(json.dumps(s_promoted))
     case("must-pass", "promo-gated-rc-promoted", {"stable.json": s_promoted, "rc.json": real_rc, "promoted.json": {"ga_release": real_rc["ga_release"], "component_digest": digest(q), "gate": GATE}})
+# FINAL (BOSv1.6.N, baked from a gated rc): accepted only when promoted.json records it - fixtures built from the LIVE rc set
+FIN = "BOSv1.6.9"; FIN_RC = FIN + "-rc3"
+FIN_GATE = dict(GATE, record=f"ga-ops:gates/line-1.6/{FIN}.json")
+def fin_stable(**kw): return dict(real_rc, channel="stable", ga_release=FIN, **kw)
+def fin_rec(st, **kw):
+    with tempfile.TemporaryDirectory() as t2:
+        q2 = pathlib.Path(t2) / "f.json"; q2.write_text(json.dumps(st))
+        r = {"ga_release": FIN, "baked_from": FIN_RC, "component_digest": digest(q2), "gate": FIN_GATE}
+    r.update(kw); return r
+FIN_MUST_FLAG = {
+    # hand edit: stable.json relabelled to a final (or its set changed) while promoted.json still names the rc
+    "final-handedit-label-only": ({"stable.json": fin_stable(), "promoted.json": rec(ga_release=FIN_RC)}, "is not the promoted rc"),
+    "final-handedit-set-changed": ({"stable.json": fin_stable(supervisor="2026.10.99.99"), "promoted.json": fin_rec(fin_stable())}, "differs from the promoted"),
+    "final-record-without-baked-from": ({"stable.json": fin_stable(), "promoted.json": {k: v for k, v in fin_rec(fin_stable()).items() if k != "baked_from"}}, "must name the gated rc"),
+    "final-baked-from-other-release": ({"stable.json": fin_stable(), "promoted.json": fin_rec(fin_stable(), baked_from="BOSv1.6.8-rc3")}, "must name the gated rc"),
+    "final-baked-from-a-final": ({"stable.json": fin_stable(), "promoted.json": fin_rec(fin_stable(), baked_from=FIN)}, "must name the gated rc"),
+    "final-gate-record-is-the-rcs": ({"stable.json": fin_stable(), "promoted.json": fin_rec(fin_stable(), gate=dict(GATE, record=f"ga-ops:gates/line-1.6/{FIN_RC}.json"))}, "its own gate record"),
+    "final-no-gate": ({"stable.json": fin_stable(), "promoted.json": fin_rec(fin_stable(), gate={"name": "baseline"})}, "only allowed for"),
+    "final-gate-failed": ({"stable.json": fin_stable(), "promoted.json": fin_rec(fin_stable(), gate=dict(FIN_GATE, result="fail"))}, "want 'pass'"),
+    # an rc that was never promoted: stable.json carries it, the record names another rc
+    "rc-not-promoted": ({"stable.json": dict(real_rc, channel="stable", ga_release="BOSv1.6.9-rc4"), "promoted.json": rec(ga_release="BOSv1.6.9-rc3")}, "is not the promoted rc"),
+    # a dev label is never promotable, even with a matching digest and a gate
+    "dev-label-promoted": ({"stable.json": dict(real_rc, channel="stable", ga_release="BOSv1.6.9-dev2"), "promoted.json": fin_rec(dict(real_rc, channel="stable", ga_release="BOSv1.6.9-dev2"), ga_release="BOSv1.6.9-dev2")}, "dev labels are never promoted"),
+}
+for name, (files, want) in FIN_MUST_FLAG.items():
+    WANT[name] = want
+    case("must-flag", name, files)
+case("must-pass", "promo-gated-final-promoted", {"stable.json": fin_stable(), "promoted.json": fin_rec(fin_stable())})
 case("must-pass", "promo-real-record", {"stable.json": real, "promoted.json": real_promoted})
 case("must-pass", "stable-and-dev-together", {"stable.json": real, "dev.json": real_dev})
 case("must-flag", "invalid-json", {"stable.json": "{nope"})
