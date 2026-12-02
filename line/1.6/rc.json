@@ -1,6 +1,6 @@
 {
   "channel": "rc",
-  "ga_release": "BOSv1.6.1-rc5",
+  "ga_release": "BOSv1.6.2-rc2",
   "supervisor": "2026.10.5.5",
   "homeassistant": {
     "default": "2026.10.4.6",
