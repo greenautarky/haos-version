@@ -3,8 +3,8 @@
   "ga_release": "BOSv1.6.2-rc2",
   "supervisor": "2026.10.5.5",
   "homeassistant": {
-    "default": "2026.10.4.6",
-    "tinker": "2026.10.4.6",
+    "default": "2026.10.4.7",
+    "tinker": "2026.10.4.7",
     "qemuarm-64": "2026.10.4"
   },
   "hassos": {
@@ -37,8 +37,8 @@
   },
   "digests": {
     "core": {
-      "armv7": "sha256:a10855a1d3d50c36746aa9dcb1fe5b5435f528a3b1c6a869acd6b5a57eee43be"
+      "armv7": "sha256:e8bbc26be649b4e3e21b47e06f0c82848ce722612dab7a82673a1d9a1a740fd3"
     }
   },
-  "core": "2026.10.4.6"
+  "core": "2026.10.4.7"
 }
