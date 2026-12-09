@@ -1,13 +1,14 @@
 {
-  "ga_release": "BOSv1.6.0-rc14",
-  "component_digest": "ecaf1f8a9b4a367dab59ccf85a33ffe0662f22ebc681b61cd5207f4ef4961129",
+  "ga_release": "BOSv1.6.2",
+  "component_digest": "cd838b6569954a92bb464f809720f60d2f39c4ca0bb4c9b22a9b901549d83733",
   "gate": {
     "name": "k31-fresh-flash",
     "result": "pass",
-    "bundle_sha256": "6b59d16264b0d6819c088e7c990a4ace84469357bea07067c534c50c1e56c12d",
-    "record": "ga-ops:gates/line-1.6/BOSv1.6.0-rc14.json",
-    "run_url": "https://github.com/greenautarky/ga-ops/actions/runs/43242123372",
+    "bundle_sha256": "ea65f1a201752a0a51fbbb1c2ef0e5cf8916b46a606d1d6328a2536d8192599a",
+    "record": "ga-ops:gates/line-1.6/BOSv1.6.2.json",
+    "run_url": "PREVIEW ONLY - replace with the PROMOTE workflow output once the FINAL gate record exists (ga-ops gates/line-1.6/BOSv1.6.2.json); bundle_sha256 below is the rc3 bundle, the FINAL bundle differs",
     "device": "K31",
-    "observed": "2026-11-12"
-  }
+    "observed": "2026-12-09"
+  },
+  "baked_from": "BOSv1.6.2-rc3"
 }
