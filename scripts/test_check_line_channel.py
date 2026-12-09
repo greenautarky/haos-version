@@ -135,8 +135,14 @@ def case(kind, name, files):
                 st = json.loads((d / "stable.json").read_text())
                 # release label follows the stable.json under test (when it is an rc label) and the gate is a fixed
                 # constant, so a fixture never depends on which rc the live record currently names
-                rl = st.get("ga_release") if isinstance(st, dict) and re.match(r"^BOSv1\.6\.[0-9]+-rc[0-9]+$", str(st.get("ga_release"))) else real_promoted["ga_release"]
-                (d / "promoted.json").write_text(json.dumps({"ga_release": rl, "component_digest": digest(d / "stable.json"), "gate": {"name": "k31-fresh-flash", "result": "pass", "bundle_sha256": "a" * 64, "record": "ga-ops:gates/line-1.6/fixture.json"}}))
+                rl = st.get("ga_release") if isinstance(st, dict) and re.match(r"^BOSv1\.6\.[0-9]+(-rc[0-9]+)?$", str(st.get("ga_release"))) else real_promoted["ga_release"]
+                prom = {"ga_release": rl, "component_digest": digest(d / "stable.json"), "gate": {"name": "k31-fresh-flash", "result": "pass", "bundle_sha256": "a" * 64, "record": "ga-ops:gates/line-1.6/fixture.json"}}
+                if re.match(r"^BOSv1\.6\.[0-9]+$", str(rl)):
+                    # a promoted FINAL names the gated rc it was baked from and its OWN gate record (check_line_channel.py);
+                    # without this the fixture builder cannot go green on the day stable.json holds a FINAL
+                    prom["baked_from"] = rl + "-rc1"
+                    prom["gate"]["record"] = f"ga-ops:gates/line-1.6/{rl}.json"
+                (d / "promoted.json").write_text(json.dumps(prom))
             except (json.JSONDecodeError, SystemExit):
                 pass
         r = run(t); out = r.stdout + r.stderr; n[kind] += 1
@@ -176,7 +182,7 @@ for name, d in RC_MUST_FLAG.items():
     WANT[name] = RC_WANT.get(name, WANT.get(name, "LINE-CHANNEL"))
     case("must-flag", name, {"stable.json": real, "rc.json": d})
 case("must-pass", "rc-ahead-of-stable", {"stable.json": real, "rc.json": real_rc})
-case("must-pass", "rc-equals-stable-set-other-channel-label", {"stable.json": real, "rc.json": dict(real, channel="rc")})
+case("must-pass", "rc-equals-stable-set-other-channel-label", {"stable.json": real, "rc.json": dict(real, channel="rc", ga_release=real_rc["ga_release"])})   # rc.json carries an -rcN label even when stable.json holds a FINAL
 # PROMOTION: stable.json may only name a set an rc proved
 GATE = {"name": "k31-fresh-flash", "result": "pass", "bundle_sha256": "a" * 64, "record": "ga-ops:gates/line-1.6/BOSv1.6.0-rc3.json"}
 def rec(**kw):
