@@ -1,10 +1,10 @@
 {
   "channel": "dev",
   "ga_release": "BOSv1.6.0-dev16",
-  "supervisor": "2026.10.5.5",
+  "supervisor": "2026.10.5.6",
   "homeassistant": {
-    "default": "2026.10.4.7",
-    "qemuarm-64": "2026.10.4.7"
+    "default": "2026.10.4.8",
+    "qemuarm-64": "2026.10.4.8"
   },
   "hassos": {
     "dsgw210": "18.4.1.6"
@@ -36,8 +36,8 @@
   },
   "digests": {
     "core": {
-      "aarch64": "sha256:a3b333ef7855749ddbce3116c2c5f00ab417809fedc9259332340ab6fd8a8d8a"
+      "aarch64": "sha256:634b11972446245828f837f0adaf5fe078bc18902249e6c6a49e857316c4faca"
     }
   },
-  "core": "2026.10.4.7"
+  "core": "2026.10.4.8"
 }
