@@ -1,0 +1,8 @@
+{
+  "ga_release": "BOSv1.6.3-rc1",
+  "component_digest": "0bb1df70947827a7104d8dae3ab80332a170445a7e790412f81fd5dd474cd888",
+  "gate": {
+    "name": "baseline",
+    "note": "first DSGW-210 set (Odoo #2176 B1): no DSGW rc has been gated yet; only bench DSGWs poll this file (no customer DSGW before 1.6.3, decision D3 of 2026-12-14). Replaced by the first dsgw-fresh-flash promotion."
+  }
+}

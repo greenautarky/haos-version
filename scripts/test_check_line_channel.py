@@ -127,6 +127,7 @@ def case(kind, name, files):
         d = pathlib.Path(t) / "line" / "1.6"; d.mkdir(parents=True)
         for fn, content in files.items():
             if content is not None:
+                (d / fn).parent.mkdir(parents=True, exist_ok=True)
                 (d / fn).write_text(content if isinstance(content, str) else json.dumps(content))
         if "promoted.json" not in files and (d / "stable.json").is_file():
             # every case that is not ABOUT the promotion record gets a matching one, built
@@ -252,6 +253,54 @@ with tempfile.TemporaryDirectory() as t:       # no line dir at all
 for kind in ("must-flag", "must-pass"):         # hand-written extras
     for p in sorted((FIX / kind).glob("*/")) if (FIX / kind).is_dir() else []:
         case(kind, p.name, {f.name: f.read_text() for f in (p / "line" / "1.6").glob("*.json")})
+# --- line/1.6/dsgw210/ (Odoo #2176 B1): built from the REAL DSGW files, one mutation each ---
+REAL_D = {k: json.loads((REPO / "line" / "1.6" / "dsgw210" / f"{k}.json").read_text()) for k in ("stable", "rc", "promoted")}
+DGATE = {"name": "dsgw-fresh-flash", "result": "pass", "bundle_sha256": "b" * 64, "record": "ga-ops:gates/line-1.6/dsgw210/BOSv1.6.3-rc2.json"}
+def dsgw_files(stable=None, rc=None, promoted=None, **extra):
+    f = {"stable.json": real, "dev.json": real_dev,
+         "dsgw210/stable.json": REAL_D["stable"] if stable is None else stable,
+         "dsgw210/rc.json": REAL_D["rc"] if rc is None else rc}
+    st = f["dsgw210/stable.json"]
+    if promoted is None and isinstance(st, dict):
+        with tempfile.TemporaryDirectory() as t3:
+            q3 = pathlib.Path(t3) / "d.json"; q3.write_text(json.dumps(st))
+            promoted = {"ga_release": st.get("ga_release"), "component_digest": digest(q3), "gate": DGATE}
+    if promoted is not False:
+        f["dsgw210/promoted.json"] = promoted
+    f.update(extra); return f
+def dm(base, fn): d = copy.deepcopy(REAL_D[base]); fn(d); return d
+DSGW_MUST_FLAG = {
+    "dsgw-lists-ihost": (dsgw_files(rc=dm("rc", lambda d: d["hassos"].update(ihost="18.4.1.6"))), "DSGW-SCOPE hassos lists ihost"),
+    "dsgw-lists-tinker": (dsgw_files(rc=dm("rc", lambda d: d["homeassistant"].update(tinker="2026.10.4.8"))), "DSGW-SCOPE homeassistant lists tinker"),
+    "dsgw-armv7-core": (dsgw_files(rc=dm("rc", lambda d: (d["images"].update(core="ghcr.io/greenautarky/home-assistant-armv7"), d["image"].update(core="ghcr.io/greenautarky/home-assistant-armv7")))), "DSGW-SCOPE images.core"),
+    "dsgw-armv7-digest": (dsgw_files(rc=dm("rc", lambda d: d.update(digests={"core": {"armv7": d["digests"]["core"]["aarch64"]}}))), "DSGW-SCOPE digests.core"),
+    "dsgw-no-digest": (dsgw_files(rc=dm("rc", lambda d: d.pop("digests"))), "DSGW-SCOPE digests.core"),
+    "dsgw-rc-dev-label": (dsgw_files(rc=dm("rc", lambda d: d.update(ga_release="BOSv1.6.3-dev2"))), "is not an -rcN label"),
+    "dsgw-rc-final-label": (dsgw_files(rc=dm("rc", lambda d: d.update(ga_release="BOSv1.6.3"))), "is not an -rcN label"),
+    "dsgw-unknown-channel": (dsgw_files(**{"dsgw210/dev.json": REAL_D["rc"]}), "not a DSGW channel name"),
+    "dsgw-no-stable": (dsgw_files(stable=False, promoted=False) | {"dsgw210/stable.json": None}, "dsgw210/stable.json missing"),
+    "dsgw-no-promoted": (dsgw_files(promoted=False), "promoted.json missing"),
+    "dsgw-stable-handedit": (dsgw_files(stable=dm("stable", lambda d: d.update(supervisor="2026.10.99.99")), promoted=REAL_D["promoted"]), "differs from the promoted"),
+    "dsgw-k31-gate-name": (dsgw_files(promoted={"ga_release": REAL_D["stable"]["ga_release"], "component_digest": REAL_D["promoted"]["component_digest"], "gate": dict(DGATE, name="k31-fresh-flash")}), "is not 'dsgw-fresh-flash'"),
+    "dsgw-ihost-gate-record": (dsgw_files(promoted={"ga_release": REAL_D["stable"]["ga_release"], "component_digest": REAL_D["promoted"]["component_digest"], "gate": dict(DGATE, record="ga-ops:gates/line-1.6/BOSv1.6.3-rc2.json")}), "is not a DSGW gate record"),
+    "dsgw-baseline-claimed-by-rc2": (dsgw_files(stable=dm("stable", lambda d: d.update(ga_release="BOSv1.6.3-rc2")), promoted="AUTO-BASELINE"), "only allowed for BOSv1.6.3-rc1"),
+    "dsgw-ihost-baseline-name": (dsgw_files(stable=dm("stable", lambda d: d.update(ga_release="BOSv1.6.0-rc1")), promoted="AUTO-BASELINE"), "only allowed for BOSv1.6.3-rc1"),
+}
+for name, (files, want) in DSGW_MUST_FLAG.items():
+    if files.get("dsgw210/promoted.json") == "AUTO-BASELINE":
+        with tempfile.TemporaryDirectory() as t4:
+            q4 = pathlib.Path(t4) / "b.json"; q4.write_text(json.dumps(files["dsgw210/stable.json"]))
+            files["dsgw210/promoted.json"] = {"ga_release": files["dsgw210/stable.json"]["ga_release"], "component_digest": digest(q4), "gate": {"name": "baseline"}}
+    WANT[name] = want
+    case("must-flag", name, files)
+case("must-pass", "dsgw-real-files", dsgw_files(promoted=REAL_D["promoted"]))
+case("must-pass", "dsgw-gated-rc-promoted", dsgw_files(stable=dm("stable", lambda d: d.update(ga_release="BOSv1.6.3-rc2")), rc=dm("rc", lambda d: d.update(ga_release="BOSv1.6.3-rc2"))))
+fs = dm("stable", lambda d: d.update(ga_release="BOSv1.6.3"))
+with tempfile.TemporaryDirectory() as t5:
+    q5 = pathlib.Path(t5) / "f.json"; q5.write_text(json.dumps(fs))
+    case("must-pass", "dsgw-gated-final-promoted", dsgw_files(stable=fs, promoted={"ga_release": "BOSv1.6.3", "baked_from": "BOSv1.6.3-rc2", "component_digest": digest(q5), "gate": dict(DGATE, record="ga-ops:gates/line-1.6/dsgw210/BOSv1.6.3.json")}))
+case("must-pass", "no-dsgw-dir-is-fine", {"stable.json": real, "dev.json": real_dev})
+
 if not n["must-flag"] or not n["must-pass"]:
     fails.append(f"zero cases in a set: {n}")
 for f in fails: print("FAIL", f)

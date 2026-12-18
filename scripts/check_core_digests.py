@@ -77,8 +77,10 @@ ACCEPT = ", ".join(MANIFEST_TYPES + (
 DEFAULT_REGISTRY = "https://ghcr.io"
 
 
-def check_file(path, name):
-    """Offline rules for one channel file. Returns (findings, warnings)."""
+def check_file(path, name, kind=None):
+    """Offline rules for one channel file. Returns (findings, warnings).
+    kind: the rule set to apply (default: the file name). The DSGW files under
+    line/1.6/dsgw210/ (Odoo #2176 B1) are checked as kind "dev": aarch64 Core, digest required."""
     errs, warns = [], []
 
     def e(rule, msg):
@@ -89,7 +91,7 @@ def check_file(path, name):
         return [f"{MARKER} {name}: unreadable or invalid JSON ({ex})"], warns
     if not isinstance(d, dict):
         return [f"{MARKER} {name}: top level is not an object"], warns
-    stem = path.stem
+    stem = kind or path.stem
     arch = FILE_ARCH.get(stem)
     if arch is None:
         return [f"{MARKER} {name}: not a channel name {tuple(FILE_ARCH)}"], warns
@@ -234,16 +236,21 @@ def main():
     if not files:
         print(f"{MARKER} no channel files under {d} (fail closed)")
         return 2
+    # (file, display name, rule kind); line/1.6/dsgw210/{rc,stable}.json are aarch64 DSGW files
+    jobs = [(f, f.name, f.stem) for f in files]
+    dd = d / "dsgw210"
+    if dd.is_dir():
+        jobs += [(f, f"dsgw210/{f.name}", "dev") for f in sorted(dd.glob("*.json")) if f.stem in ("rc", "stable")]
     errs, warns, online = [], [], 0
-    for f in files:
-        e, w = check_file(f, f.name)
+    for f, name, kind in jobs:
+        e, w = check_file(f, name, kind)
         errs += e
         warns += w
     if a.registry:
-        for f in files:
+        for f, name, kind in jobs:
             try:
                 doc = json.loads(f.read_text(encoding="utf-8"))
-                arch = FILE_ARCH[f.stem]
+                arch = FILE_ARCH[kind]
                 dig = doc["digests"]["core"][arch]
                 tag = doc["core"]
             except (OSError, ValueError, KeyError, TypeError):
@@ -251,7 +258,7 @@ def main():
             if not DIGEST_RE.match(str(dig)) or not isinstance(tag, str):
                 continue
             try:
-                errs += check_registry(a.registry_url.rstrip("/"), f.name, arch, tag, dig)
+                errs += check_registry(a.registry_url.rstrip("/"), name, arch, tag, dig)
             except CannotCheck as ex:
                 print(f"{MARKER} cannot reach the registry: {ex} (fail closed)")
                 return 2
@@ -261,7 +268,7 @@ def main():
             return 2
     for x in warns + errs:
         print(x)
-    print(f"core digests: {len(files)} file(s) inspected, {online} compared with the registry, "
+    print(f"core digests: {len(jobs)} file(s) inspected, {online} compared with the registry, "
           f"{len(errs)} finding(s), {len(warns)} warning(s)")
     return 1 if errs else 0
 

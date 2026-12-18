@@ -28,6 +28,13 @@ What it checks, per channel file (fail closed, every unreadable thing is an erro
     line's replacement for scripts/check_core_ceiling.py, which stays strict on
     the top-level (1.5) files and does not look into line/.
 
+DSGW-210 files (line/1.6/dsgw210/, Odoo #2176 B1, ADR-0055 amendment 2026-12-15): the DSGW
+1.6.3 gets its OWN rc.json / stable.json / promoted.json, so the iHost files stay byte-identical.
+They follow the DEV-SCOPE content rules (aarch64 Core image, no ihost/tinker, plain CalVer
+Core, default == qemuarm-64) with rc / final labels, and their own PROMOTION: gate name
+"dsgw-fresh-flash", record ga-ops:gates/line-1.6/dsgw210/<release>.json, the pinned pre-gate
+baseline DSGW_BASELINE_RELEASE. A finding there is marked DSGW-SCOPE.
+
 Every finding prints the marker LINE-CHANNEL so the self-test can assert THIS
 guard fired, not merely that something failed.
 
@@ -75,6 +82,11 @@ DEV_CORE_IMAGE = "ghcr.io/greenautarky/home-assistant-aarch64"
 # BOSv1.6.0-dev9, 2026-11-12, Odoo #1985).
 DEV_CORE_RE = re.compile(r"^[0-9]{4}\.[0-9]{1,2}\.[0-9]+(\.[0-9]+)?$")
 DEV_REL_RE = re.compile(r"^BOSv1\.6\.[0-9]+-dev[0-9]+$")
+# line/1.6/dsgw210/ (Odoo #2176 B1). PINNED here, never read from the files under audit.
+DSGW_SUBDIR = "dsgw210"
+DSGW_CHANNELS = ("stable", "rc")
+DSGW_BASELINE_RELEASE = "BOSv1.6.3-rc1"   # the first DSGW set, before any DSGW rc was gated
+DSGW_GATE = "dsgw-fresh-flash"
 UPSTREAM_CORE_RE = re.compile(r"^[0-9]{4}\.[0-9]{1,2}\.[0-9]+$")  # upstream calver, no GA .N suffix
 
 
@@ -96,7 +108,7 @@ def ge(a, b):
     return a + (0,) * (n - len(a)) >= b + (0,) * (n - len(b))
 
 
-def check_file(path, name):
+def check_file(path, name, scope="line"):
     errs = []
     def e(msg):
         errs.append(f"{MARKER} {name}: {msg}")
@@ -108,7 +120,9 @@ def check_file(path, name):
         return [f"{MARKER} {name}: top level is not an object"]
     if d.get("channel") != path.stem:
         e(f"channel is {d.get('channel')!r}, the file name says {path.stem!r}")
-    dev_scope = path.stem == DEV_FILE_STEM
+    dsgw_scope = scope == DSGW_SUBDIR
+    dev_scope = path.stem == DEV_FILE_STEM or dsgw_scope   # DSGW-only content rules
+    scope_tag = "DSGW-SCOPE" if dsgw_scope else "DEV-SCOPE"
     if not isinstance(d.get("ga_release"), str) or not REL_RE.match(d["ga_release"]):
         e(f"ga_release {d.get('ga_release')!r} is not a BOSv1.6.x label")
     if path.stem == "rc" and isinstance(d.get("ga_release"), str) and not RC_REL_RE.match(d["ga_release"]):
@@ -173,7 +187,7 @@ def check_file(path, name):
     if dev_scope:
         # DEV-SCOPE: DSGW-210 only. iHosts read stable.json and must not be reachable from here.
         def f(msg):
-            errs.append(f"{MARKER} {name}: DEV-SCOPE {msg}")
+            errs.append(f"{MARKER} {name}: {scope_tag} {msg}")
         if isinstance(hs, dict) and "ihost" in hs:
             f("hassos lists ihost (dev.json is DSGW-210 only; iHosts stay on stable.json)")
         if isinstance(ha, dict):
@@ -183,14 +197,22 @@ def check_file(path, name):
                 f(f"homeassistant.qemuarm-64 is {ha['qemuarm-64']!r}, want a plain CalVer YYYY.M.P[.N] (the GA aarch64 Core); a -dev tag is UNKNOWN to the Supervisor's AwesomeVersion (Odoo #1985)")
             if ha.get("default") != ha.get("qemuarm-64"):
                 f(f"homeassistant.default {ha.get('default')!r} differs from qemuarm-64 {ha.get('qemuarm-64')!r}")
-        if not (isinstance(d.get("ga_release"), str) and DEV_REL_RE.match(d["ga_release"])):
-            f(f"ga_release {d.get('ga_release')!r} is not a BOSv1.6.N-devN label")
+        rel = d.get("ga_release")
+        if dsgw_scope:
+            if not (isinstance(rel, str) and (RC_REL_RE.match(rel) or (path.stem == "stable" and FINAL_REL_RE.match(rel)))):
+                f(f"ga_release {rel!r} is not an -rcN label{' or a final BOSv1.6.N' if path.stem == 'stable' else ''} (dev labels stay in line/1.6/dev.json)")
+        elif not (isinstance(rel, str) and DEV_REL_RE.match(rel)):
+            f(f"ga_release {rel!r} is not a BOSv1.6.N-devN label")
         if d.get("core") != (ha or {}).get("qemuarm-64"):
             f(f"core {d.get('core')!r} differs from homeassistant.qemuarm-64")
         for sect in ("image", "images"):
             ci = (d.get(sect) or {}).get("core")
             if ci != DEV_CORE_IMAGE:
                 f(f"{sect}.core is {ci!r}, want {DEV_CORE_IMAGE}")
+        if dsgw_scope:
+            dg = ((d.get("digests") or {}).get("core") or {}) if isinstance(d.get("digests"), dict) else {}
+            if not (isinstance(dg, dict) and set(dg) == {"aarch64"} and re.match(r"^sha256:[0-9a-f]{64}$", str(dg.get("aarch64")))):
+                f(f"digests.core is {dg!r}, want exactly {{'aarch64': 'sha256:<64 hex>'}} (the DSGW pulls the aarch64 Core by digest)")
         if d.get("image") != d.get("images"):
             f("image and images differ (the device would pull other plugin/Core images than the bake carries)")
     elif isinstance(hs, dict) and any(BOARD_ARCH.get(b) == "aarch64" for b in hs):
@@ -211,9 +233,14 @@ def check_file(path, name):
     return errs
 
 
-def check_promotion(d):
-    """stable.json must be a set an rc proved (Odoo #1610). Returns findings."""
-    M = f"{MARKER} PROMOTION"
+def check_promotion(d, scope="line"):
+    """stable.json must be a set an rc proved (Odoo #1610). Returns findings.
+    scope "dsgw210": the DSGW files (own gate name, record path and baseline)."""
+    dsgw = scope == DSGW_SUBDIR
+    M = f"{MARKER} PROMOTION" + (" DSGW-SCOPE" if dsgw else "")
+    gate_name = DSGW_GATE if dsgw else "k31-fresh-flash"
+    rec_prefix = "ga-ops:gates/line-1.6/" + (f"{DSGW_SUBDIR}/" if dsgw else "")
+    baseline = DSGW_BASELINE_RELEASE if dsgw else BASELINE_RELEASE
     sp, rp = d / "stable.json", d / PROMOTED
     if not rp.is_file():
         return [f"{M}: {PROMOTED} missing - stable.json is device-facing and may only name a promoted set"]
@@ -236,8 +263,8 @@ def check_promotion(d):
         if not (isinstance(bf, str) and RC_REL_RE.match(bf) and bf.startswith(rel + "-rc")):
             errs.append(f"{M}: promoted final {rel} must name the gated rc it was baked from in baked_from (BOSv1.6.N-rcM of the same N), got {bf!r}")
         g = rec.get("gate")
-        if isinstance(g, dict) and g.get("record") != f"ga-ops:gates/line-1.6/{rel}.json":
-            errs.append(f"{M}: a final's gate.record must point at its own gate record ga-ops:gates/line-1.6/{rel}.json, got {g.get('record')!r}")
+        if isinstance(g, dict) and g.get("record") != f"{rec_prefix}{rel}.json":
+            errs.append(f"{M}: a final's gate.record must point at its own gate record {rec_prefix}{rel}.json, got {g.get('record')!r}")
     want = rec.get("component_digest")
     if not isinstance(want, str) or not SHA256_RE.match(want):
         errs.append(f"{M}: {PROMOTED} component_digest is not a sha256")
@@ -248,17 +275,19 @@ def check_promotion(d):
     if not isinstance(gate, dict):
         errs.append(f"{M}: {PROMOTED} has no gate object")
     elif gate.get("name") == "baseline":
-        if rel != BASELINE_RELEASE:
-            errs.append(f"{M}: gate 'baseline' is only allowed for {BASELINE_RELEASE} (pre-gate set), not {rel!r}")
-    elif gate.get("name") == "k31-fresh-flash":
+        if rel != baseline:
+            errs.append(f"{M}: gate 'baseline' is only allowed for {baseline} (pre-gate set), not {rel!r}")
+    elif gate.get("name") == gate_name:
         if gate.get("result") != "pass":
             errs.append(f"{M}: gate result is {gate.get('result')!r}, want 'pass'")
         if not (isinstance(gate.get("bundle_sha256"), str) and SHA256_RE.match(gate["bundle_sha256"])):
             errs.append(f"{M}: gate.bundle_sha256 is not a sha256")
         if not (isinstance(gate.get("record"), str) and gate["record"]):
             errs.append(f"{M}: gate.record (pointer to the private gate record) missing")
+        elif dsgw and not gate["record"].startswith(rec_prefix):
+            errs.append(f"{M}: gate.record {gate['record']!r} is not a DSGW gate record ({rec_prefix}...)")
     else:
-        errs.append(f"{M}: gate.name {gate.get('name')!r} is not 'k31-fresh-flash' (or the pinned baseline)")
+        errs.append(f"{M}: gate.name {gate.get('name')!r} is not {gate_name!r} (or the pinned baseline)")
     return errs
 
 
@@ -291,9 +320,26 @@ def main():
         errs.append(f"{MARKER} stable.json missing")
     else:
         errs += check_promotion(d)
+    # line/1.6/dsgw210/ (Odoo #2176 B1): optional directory; once it exists it is complete.
+    dd = d / DSGW_SUBDIR
+    dfiles = sorted(dd.glob("*.json")) if dd.is_dir() else []
+    if dd.is_dir():
+        for f in dfiles:
+            if f.name == PROMOTED:
+                continue
+            if f.stem not in DSGW_CHANNELS:
+                errs.append(f"{MARKER} {DSGW_SUBDIR}/{f.name}: DSGW-SCOPE not a DSGW channel name {DSGW_CHANNELS}")
+                continue
+            errs += check_file(f, f"{DSGW_SUBDIR}/{f.name}", DSGW_SUBDIR)
+        if not (dd / "stable.json").is_file():
+            errs.append(f"{MARKER} {DSGW_SUBDIR}/stable.json missing (the DSGW image polls it)")
+        else:
+            errs += check_promotion(dd, DSGW_SUBDIR)
     for x in errs:
         print(x)
     print(f"line channel: {len([f for f in files if f.name != PROMOTED])} file(s) inspected, {len(errs)} finding(s)")
+    if dd.is_dir():
+        print(f"line channel {DSGW_SUBDIR}: {len([f for f in dfiles if f.name != PROMOTED])} file(s) inspected")
     return 1 if errs else 0
 
 
