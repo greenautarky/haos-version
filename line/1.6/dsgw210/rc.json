@@ -1,0 +1,43 @@
+{
+  "channel": "rc",
+  "ga_release": "BOSv1.6.3-rc1",
+  "supervisor": "2026.10.5.6",
+  "homeassistant": {
+    "default": "2026.10.4.8",
+    "qemuarm-64": "2026.10.4.8"
+  },
+  "hassos": {
+    "dsgw210": "18.4.1.6"
+  },
+  "hassos-upgrade": {},
+  "ota": "https://ota.greenautarky.com/releases/{version}/{os_name}_{board}-{version}.raucb",
+  "cli": "2026.10.1",
+  "dns": "2026.10.0",
+  "audio": "2026.10.0",
+  "multicast": "2026.10.0",
+  "observer": "2026.08.0",
+  "image": {
+    "core": "ghcr.io/greenautarky/home-assistant-aarch64",
+    "supervisor": "ghcr.io/greenautarky/{arch}-hassio-supervisor",
+    "cli": "ghcr.io/greenautarky/{arch}-hassio-cli",
+    "audio": "ghcr.io/greenautarky/{arch}-hassio-audio",
+    "dns": "ghcr.io/greenautarky/{arch}-hassio-dns",
+    "observer": "ghcr.io/greenautarky/{arch}-hassio-observer",
+    "multicast": "ghcr.io/greenautarky/{arch}-hassio-multicast"
+  },
+  "images": {
+    "core": "ghcr.io/greenautarky/home-assistant-aarch64",
+    "supervisor": "ghcr.io/greenautarky/{arch}-hassio-supervisor",
+    "cli": "ghcr.io/greenautarky/{arch}-hassio-cli",
+    "audio": "ghcr.io/greenautarky/{arch}-hassio-audio",
+    "dns": "ghcr.io/greenautarky/{arch}-hassio-dns",
+    "observer": "ghcr.io/greenautarky/{arch}-hassio-observer",
+    "multicast": "ghcr.io/greenautarky/{arch}-hassio-multicast"
+  },
+  "digests": {
+    "core": {
+      "aarch64": "sha256:634b11972446245828f837f0adaf5fe078bc18902249e6c6a49e857316c4faca"
+    }
+  },
+  "core": "2026.10.4.8"
+}
