@@ -273,6 +273,8 @@ DSGW_MUST_FLAG = {
     "dsgw-lists-ihost": (dsgw_files(rc=dm("rc", lambda d: d["hassos"].update(ihost="18.4.1.6"))), "DSGW-SCOPE hassos lists ihost"),
     "dsgw-lists-tinker": (dsgw_files(rc=dm("rc", lambda d: d["homeassistant"].update(tinker="2026.10.4.8"))), "DSGW-SCOPE homeassistant lists tinker"),
     "dsgw-armv7-core": (dsgw_files(rc=dm("rc", lambda d: (d["images"].update(core="ghcr.io/greenautarky/home-assistant-armv7"), d["image"].update(core="ghcr.io/greenautarky/home-assistant-armv7")))), "DSGW-SCOPE images.core"),
+    "dsgw-armv7-digest": (dsgw_files(rc=dm("rc", lambda d: d.update(digests={"core": {"armv7": d["digests"]["core"]["aarch64"]}}))), "DSGW-SCOPE digests.core"),
+    "dsgw-no-digest": (dsgw_files(rc=dm("rc", lambda d: d.pop("digests"))), "DSGW-SCOPE digests.core"),
     "dsgw-rc-dev-label": (dsgw_files(rc=dm("rc", lambda d: d.update(ga_release="BOSv1.6.3-dev2"))), "is not an -rcN label"),
     "dsgw-rc-final-label": (dsgw_files(rc=dm("rc", lambda d: d.update(ga_release="BOSv1.6.3"))), "is not an -rcN label"),
     "dsgw-unknown-channel": (dsgw_files(**{"dsgw210/dev.json": REAL_D["rc"]}), "not a DSGW channel name"),

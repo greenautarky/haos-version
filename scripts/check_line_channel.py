@@ -209,6 +209,10 @@ def check_file(path, name, scope="line"):
             ci = (d.get(sect) or {}).get("core")
             if ci != DEV_CORE_IMAGE:
                 f(f"{sect}.core is {ci!r}, want {DEV_CORE_IMAGE}")
+        if dsgw_scope:
+            dg = ((d.get("digests") or {}).get("core") or {}) if isinstance(d.get("digests"), dict) else {}
+            if not (isinstance(dg, dict) and set(dg) == {"aarch64"} and re.match(r"^sha256:[0-9a-f]{64}$", str(dg.get("aarch64")))):
+                f(f"digests.core is {dg!r}, want exactly {{'aarch64': 'sha256:<64 hex>'}} (the DSGW pulls the aarch64 Core by digest)")
         if d.get("image") != d.get("images"):
             f("image and images differ (the device would pull other plugin/Core images than the bake carries)")
     elif isinstance(hs, dict) and any(BOARD_ARCH.get(b) == "aarch64" for b in hs):
